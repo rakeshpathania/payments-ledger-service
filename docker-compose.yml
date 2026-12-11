@@ -1,0 +1,50 @@
+# Local stack: Postgres, a one-off migration, the API and the background worker
+# (outbox relay, webhook delivery, idempotency key cleanup). The values below are
+# development defaults; put your own in a .env file (see .env.example).
+name: payments-ledger-service
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -d ledger"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    build: .
+    command: ["node", "dist/database/migrate.js"]
+    environment:
+      DATABASE_URL: postgres://ledger:ledger@postgres:5432/ledger
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    build: .
+    environment: &app-env
+      DATABASE_URL: postgres://ledger:ledger@postgres:5432/ledger
+      API_KEYS: ${API_KEYS:-dev-client:dev-key-0123456789}
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: ${WEBHOOK_ALLOW_PRIVATE_TARGETS:-false}
+    ports: ["3000:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 5s
+      retries: 20
+
+  worker:
+    build: .
+    command: ["node", "dist/worker.js"]
+    environment: *app-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
