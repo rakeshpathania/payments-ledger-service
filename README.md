@@ -9,6 +9,12 @@ A double-entry payments ledger built with NestJS and PostgreSQL. It shows the pa
 
 ![CI](https://github.com/rakeshpathania/payments-ledger-service/actions/workflows/ci.yml/badge.svg)
 
+## Live demo
+
+**Link coming soon.** Once it's deployed, the demo URL opens a page with copy-paste examples, and the public demo key is `demo-public-key-0001`.
+
+It runs on free hosting, so it sleeps when idle and the first request can take up to a minute. To keep within one free instance, the demo runs the worker loops inside the API process (`RUN_WORKER_IN_API=true`).
+
 ## Quick start
 
 ```bash
@@ -42,7 +48,7 @@ curl -s localhost:3000/ledger/integrity -H "x-api-key: $KEY"
 
 ## API
 
-All endpoints need an `x-api-key` header. Every write needs an `Idempotency-Key` header.
+All endpoints except `/` and `/health` need an `x-api-key` header. Every write needs an `Idempotency-Key` header.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -59,6 +65,7 @@ All endpoints need an `x-api-key` header. Every write needs an `Idempotency-Key`
 | DELETE | `/webhook-endpoints/:id` | Disable an endpoint |
 | GET | `/webhook-deliveries?status=` | Delivery log: `pending`, `delivered` or `dead` |
 | POST | `/webhook-deliveries/:id/retry` | Put a dead delivery back in the queue |
+| GET | `/` | Demo page with copy-paste examples (no key needed) |
 | GET | `/health` | Database check, outbox backlog and dead delivery count |
 
 Amounts are strings of whole minor units (`"2500"` is $25.00), so values above 2^53 stay exact. Errors use standard status codes; an overdraft returns `422` with `"error": "insufficient_funds"`.
@@ -135,6 +142,20 @@ test/
   unit/           money, canonical JSON, signatures, backoff, URL guard, config
   e2e/            full API and worker against a real Postgres
 ```
+
+## Deploy your own demo
+
+The repo includes a [Render Blueprint](render.yaml) for a free deployment: one web service on Render and a free Postgres database on [Neon](https://neon.com).
+
+1. On Neon, create a project (region AWS US East to match the Blueprint). Copy its connection string with **connection pooling turned off**; the migration runner holds a session-level advisory lock, which a transaction pooler can't keep.
+2. On Render, choose **New > Blueprint**, connect this repository and paste the Neon string as `DATABASE_URL` when asked.
+3. Render builds the Dockerfile, runs the migrations and starts the API with the worker loops in the same process. `/health` shows the outbox backlog.
+
+| Variable | Demo value | Why |
+| --- | --- | --- |
+| `RUN_WORKER_IN_API` | `true` | Free instances can't run a separate background worker. |
+| `API_KEYS` | `demo:demo-public-key-0001` | One public client, shown on the demo page (`DEMO_API_KEY`). |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | `false` | Visitors can register webhook URLs, so private addresses stay blocked. |
 
 ## Development
 

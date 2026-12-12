@@ -1,0 +1,26 @@
+# Render Blueprint for a free live demo: one web service running the API and the
+# worker loops in one process. Postgres comes from Neon's free plan (Render's free
+# Postgres expires after 30 days). See "Deploy your own demo" in the README.
+services:
+  - type: web
+    name: payments-ledger-service
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    # Free instances have no pre-deploy step, so migrations run before the API starts.
+    # They are idempotent and take an advisory lock.
+    dockerCommand: sh -c "node dist/database/migrate.js && node dist/main.js"
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false # Neon connection string (direct, not pooled), with ?sslmode=require
+      - key: DEMO_API_KEY
+        value: demo-public-key-0001 # shown on the demo page; anyone can use it
+      - key: API_KEYS
+        value: demo:demo-public-key-0001
+      - key: RUN_WORKER_IN_API
+        value: "true"
+      - key: WEBHOOK_ALLOW_PRIVATE_TARGETS
+        value: "false" # visitors can register webhook URLs, so keep the SSRF guard on
